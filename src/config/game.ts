@@ -100,10 +100,14 @@ export interface DifficultyConfigRow {
   id: number;
   name: string;
   enemy_hero_level: number;
+  hero_pool: readonly number[];
   aim_error_deg: number;
   power_error_ratio: number;
-  bonus_zone_weight: number;
+  zone_base: number;
+  zone_bonus_points: number;
+  contest_zone_bonus: number;
   displace_enemy_weight: number;
+  action_point: number;
 }
 
 export interface MeritRewardRow {
@@ -154,10 +158,14 @@ export interface DifficultySnapshot {
   difficultyId: number;
   name: string;
   enemyHeroLevel: number;
+  heroPool: readonly number[];
   aimErrorDeg: number;
   powerErrorRatio: number;
-  bonusZoneWeight: number;
+  zoneBase: number;
+  zoneBonusPoints: number;
+  contestZoneBonus: number;
   displaceEnemyWeight: number;
+  actionPoint: number;
 }
 
 type NumericTable = Record<string, Record<string, unknown>>;
@@ -190,6 +198,17 @@ function number(value: unknown, label: string, minimum = 0): number {
 function text(value: unknown, label: string): string {
   if (typeof value !== "string" || !value.trim()) throw new Error(`${label}: expected non-empty text`);
   return value;
+}
+
+function heroPool(value: unknown, label: string): readonly number[] {
+  const raw = text(value, label);
+  if (!/^[1-9]\d*(?:\|[1-9]\d*)*$/.test(raw)) {
+    throw new Error(`${label}: expected pipe-separated numeric hero IDs`);
+  }
+  const ids = raw.split("|").map(Number);
+  if (ids.length > 5) throw new Error(`${label}: supports at most 5 heroes`);
+  if (new Set(ids).size !== ids.length) throw new Error(`${label}: duplicate hero IDs`);
+  return Object.freeze(ids);
 }
 
 function flag(value: unknown, label: string): number {
@@ -355,14 +374,28 @@ export class GameConfig {
       if (!this.levels[enemyHeroLevel]) {
         throw new Error(`ai_difficulty_config/${rawId}: unknown enemy hero level ${enemyHeroLevel}`);
       }
+      const parsedHeroPool = heroPool(rawRow.hero_pool, `ai_difficulty_config/${rawId}/hero_pool`);
+      for (const heroId of parsedHeroPool) {
+        if (!this.heroById[heroId]) {
+          throw new Error(`ai_difficulty_config/${rawId}/hero_pool: unknown hero ${heroId}`);
+        }
+      }
+      const actionPoint = integer(rawRow.action_point, `ai_difficulty_config/${rawId}/action_point`, 6);
+      if (actionPoint > 12) {
+        throw new Error(`ai_difficulty_config/${rawId}/action_point: expected integer <= 12`);
+      }
       difficulties[id] = {
         id,
         name: text(rawRow.name, `ai_difficulty_config/${rawId}/name`),
         enemy_hero_level: enemyHeroLevel,
+        hero_pool: parsedHeroPool,
         aim_error_deg: number(rawRow.aim_error_deg, `ai_difficulty_config/${rawId}/aim_error_deg`),
         power_error_ratio: number(rawRow.power_error_ratio, `ai_difficulty_config/${rawId}/power_error_ratio`),
-        bonus_zone_weight: number(rawRow.bonus_zone_weight, `ai_difficulty_config/${rawId}/bonus_zone_weight`),
+        zone_base: number(rawRow.zone_base, `ai_difficulty_config/${rawId}/zone_base`),
+        zone_bonus_points: number(rawRow.zone_bonus_points, `ai_difficulty_config/${rawId}/zone_bonus_points`),
+        contest_zone_bonus: number(rawRow.contest_zone_bonus, `ai_difficulty_config/${rawId}/contest_zone_bonus`),
         displace_enemy_weight: number(rawRow.displace_enemy_weight, `ai_difficulty_config/${rawId}/displace_enemy_weight`),
+        action_point: actionPoint,
       };
     }
     this.difficulties = Object.freeze(difficulties);
@@ -457,10 +490,14 @@ export class GameConfig {
       difficultyId: difficulty.id,
       name: difficulty.name,
       enemyHeroLevel: difficulty.enemy_hero_level,
+      heroPool: difficulty.hero_pool,
       aimErrorDeg: difficulty.aim_error_deg,
       powerErrorRatio: difficulty.power_error_ratio,
-      bonusZoneWeight: difficulty.bonus_zone_weight,
+      zoneBase: difficulty.zone_base,
+      zoneBonusPoints: difficulty.zone_bonus_points,
+      contestZoneBonus: difficulty.contest_zone_bonus,
       displaceEnemyWeight: difficulty.displace_enemy_weight,
+      actionPoint: difficulty.action_point,
     };
   }
 

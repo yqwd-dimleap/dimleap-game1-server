@@ -16,7 +16,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: Static<typeof LoginBody> }>(
     "/auth/login",
     {
-      schema: { body: LoginBody, tags: ["auth"], summary: "Platform or development login" },
+      schema: { body: LoginBody, tags: ["auth"], summary: "WeChat, Douyin or development login" },
       config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
     },
     async (request) => {

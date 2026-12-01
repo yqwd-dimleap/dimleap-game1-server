@@ -16,6 +16,18 @@ const port = Number(readOptional("PORT") ?? "3000");
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be a valid TCP port");
 const databaseUrl = readRequired("DATABASE_URL");
 const redisUrl = readOptional("REDIS_URL");
+const wxAppId = readOptional("WX_APP_ID");
+const wxAppSecret = readOptional("WX_APP_SECRET");
+const ttAppId = readOptional("TT_APP_ID");
+const ttAppSecret = readOptional("TT_APP_SECRET");
+for (const [provider, appId, appSecret] of [
+  ["WeChat", wxAppId, wxAppSecret],
+  ["Douyin", ttAppId, ttAppSecret],
+] as const) {
+  if (Boolean(appId) !== Boolean(appSecret)) {
+    throw new Error(`${provider} AppID and AppSecret must be configured together`);
+  }
+}
 const snowflakeWorkerId = Number(readOptional("SNOWFLAKE_WORKER_ID") ?? "1");
 const snowflakeDatacenterId = Number(readOptional("SNOWFLAKE_DATACENTER_ID") ?? "1");
 if (!Number.isInteger(snowflakeWorkerId) || snowflakeWorkerId < 0 || snowflakeWorkerId > 31) {
@@ -62,10 +74,10 @@ export const env = Object.freeze({
     .filter(Boolean),
   allowGuestLogin: readOptional("ALLOW_GUEST_LOGIN") === "true",
   seasonId: readOptional("SEASON_ID"),
-  wxAppId: readOptional("WX_APP_ID"),
-  wxAppSecret: readOptional("WX_APP_SECRET"),
-  ttAppId: readOptional("TT_APP_ID"),
-  ttAppSecret: readOptional("TT_APP_SECRET"),
+  wxAppId,
+  wxAppSecret,
+  ttAppId,
+  ttAppSecret,
 });
 
 export type Env = typeof env;

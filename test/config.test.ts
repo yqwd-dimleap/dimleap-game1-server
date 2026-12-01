@@ -11,6 +11,13 @@ describe("GameConfig", () => {
     expect(config.rankForStars(9).id).toBe(4);
     expect(config.difficultyForStars(0).enemyHeroLevel).toBe(1);
     expect(config.difficultyForStars(159).difficultyId).toBe(25);
+    expect(config.difficultyForStars(0).actionPoint).toBe(6);
+    expect(config.difficultyForStars(159).actionPoint).toBe(12);
+    expect(config.difficultyForStars(0).heroPool).toEqual([1, 2, 3, 4, 15]);
+    expect(config.difficultyForStars(159).enemyHeroLevel).toBe(30);
+    expect(config.difficultyForStars(159).zoneBase).toBe(7.8);
+    expect(config.difficultyForStars(159).zoneBonusPoints).toBe(5);
+    expect(config.difficultyForStars(159).contestZoneBonus).toBe(7.7);
   });
 
   it("has valid references for every rank and enemy level", () => {
@@ -19,6 +26,10 @@ describe("GameConfig", () => {
     }
     for (const difficulty of Object.values(config.difficulties)) {
       expect(config.levels[difficulty.enemy_hero_level]).toBeDefined();
+      expect(difficulty.action_point).toBeGreaterThanOrEqual(6);
+      expect(difficulty.action_point).toBeLessThanOrEqual(12);
+      expect(difficulty.hero_pool.length).toBeGreaterThan(0);
+      for (const heroId of difficulty.hero_pool) expect(config.heroById[heroId]).toBeDefined();
     }
   });
 

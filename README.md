@@ -148,6 +148,22 @@ Content-Type: application/json
 
 `devId` 相同会映射到同一玩家。正式环境默认禁止该登录方式；如确需在正式环境开放浏览器游客登录（例如前端联调），在 `.env` 设置 `ALLOW_GUEST_LOGIN=true` 后重启 API，关闭时删除该变量或设为 `false`。
 
+## 小游戏登录
+
+微信和抖音客户端只把 `wx.login()` / `tt.login()` 返回的一次性 `code` 发给服务端：
+
+```http
+POST /api/v1/auth/login
+Content-Type: application/json
+
+{ "provider": "tt", "code": "<tt.login code>" }
+```
+
+服务端分别使用 `WX_APP_ID` / `WX_APP_SECRET` 和 `TT_APP_ID` / `TT_APP_SECRET` 调用平台
+`code2session`。AppSecret、`session_key` 和平台原始响应只留在服务端；客户端不会接触这些值。
+抖音当前使用 `https://minigame.zijieapi.com/mgplatform/api/apps/jscode2session`，
+同时兼容旧版 `{ data: { openid } }` 响应以便平滑迁移。
+
 玩家身份分三层：
 
 - 内部主键 `players.id`：有符号 Int64 雪花 ID，仅数据库和 JWT 使用
