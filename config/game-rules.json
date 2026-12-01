@@ -17,6 +17,9 @@
       "merit": 0
     }
   },
+  "sidebar": {
+    "dailyRewardCoins": 200
+  },
   "leaderboard": {
     "limit": 100,
     "cacheTtlSeconds": 30

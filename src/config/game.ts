@@ -141,6 +141,9 @@ export interface GameRules {
     win: BattleRewardRule;
     loss: BattleRewardRule;
   };
+  sidebar: {
+    dailyRewardCoins: number;
+  };
   leaderboard: {
     limit: number;
     cacheTtlSeconds: number;
@@ -218,7 +221,7 @@ function flag(value: unknown, label: string): number {
 
 function validateRules(value: unknown): GameRules {
   const rules = value as Partial<GameRules>;
-  if (!rules || typeof rules !== "object" || !rules.battle || !rules.leaderboard) {
+  if (!rules || typeof rules !== "object" || !rules.battle || !rules.sidebar || !rules.leaderboard) {
     throw new Error("game-rules.json: invalid root object");
   }
   text(rules.seasonId, "game-rules.seasonId");
@@ -236,6 +239,7 @@ function validateRules(value: unknown): GameRules {
   const minDuration = integer(battle.minimumDurationSeconds, "game-rules.battle.minimumDurationSeconds");
   const maxDuration = integer(battle.maximumDurationSeconds, "game-rules.battle.maximumDurationSeconds", 1);
   if (minDuration >= maxDuration || ttl < maxDuration) throw new Error("game-rules: invalid battle time limits");
+  integer(rules.sidebar.dailyRewardCoins, "game-rules.sidebar.dailyRewardCoins", 1);
   integer(rules.leaderboard.limit, "game-rules.leaderboard.limit", 1);
   integer(rules.leaderboard.cacheTtlSeconds, "game-rules.leaderboard.cacheTtlSeconds", 1);
   return rules as GameRules;

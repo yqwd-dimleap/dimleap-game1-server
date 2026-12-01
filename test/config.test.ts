@@ -43,4 +43,8 @@ describe("GameConfig", () => {
     expect(config.rules.battle.win).toEqual({ coins: 200, stars: 1, merit: 10 });
     expect(config.rules.battle.loss).toEqual({ coins: 100, stars: -1, merit: 0 });
   });
+
+  it("uses the confirmed daily sidebar reward", () => {
+    expect(config.rules.sidebar.dailyRewardCoins).toBe(200);
+  });
 });

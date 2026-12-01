@@ -22,6 +22,13 @@
       "when": 1795496945582,
       "tag": "0002_same_rocket_racer",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1796097827933,
+      "tag": "0003_hot_miss_america",
+      "breakpoints": true
     }
   ]
 }

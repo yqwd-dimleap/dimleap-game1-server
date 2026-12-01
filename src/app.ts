@@ -18,6 +18,7 @@ import { registerHeroRoutes } from "./routes/heroes.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerPlayerRoutes } from "./routes/player.js";
 import { registerSeasonRoutes } from "./routes/season.js";
+import { registerSidebarRoutes } from "./routes/sidebar.js";
 
 interface BuildOptions {
   logger?: boolean;
@@ -102,6 +103,7 @@ export async function buildApp(options: BuildOptions = {}): Promise<FastifyInsta
       await registerBattleRoutes(api);
       await registerSeasonRoutes(api);
       await registerLeaderboardRoutes(api, cache);
+      await registerSidebarRoutes(api);
     },
     { prefix: "/api/v1" },
   );

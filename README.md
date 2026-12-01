@@ -119,6 +119,9 @@ config/leaderboard-bots.json
 - `POST /battles/start`
 - `POST /battles/finish`
 - `POST /season/rewards/claim`
+- `GET /sidebar/state`
+- `POST /sidebar/entered`
+- `POST /sidebar/reward/claim`
 - `GET /leaderboard`
 
 健康检查：
@@ -163,6 +166,25 @@ Content-Type: application/json
 `code2session`。AppSecret、`session_key` 和平台原始响应只留在服务端；客户端不会接触这些值。
 抖音当前使用 `https://minigame.zijieapi.com/mgplatform/api/apps/jscode2session`，
 同时兼容旧版 `{ data: { openid } }` 响应以便平滑迁移。
+
+### 抖音侧边栏福利
+
+抖音玩家从侧边栏返回后，客户端依次调用：
+
+```text
+GET  /sidebar/state
+POST /sidebar/entered
+POST /sidebar/reward/claim
+```
+
+服务端按中国标准时间（UTC+8）的 `YYYY-MM-DD` 保存每天的状态：
+
+- 当天未进入：`enter`
+- 已进入、未领取：`get`
+- 已领取：`no`
+
+每天 0 点自然切换到新的日期记录，因此按钮重新变为 `enter`。领取奖励和玩家金币在同一个事务中更新，
+重复请求返回幂等结果，不会重复发放金币。`game-rules.json` 中的 `sidebar.dailyRewardCoins` 当前为 200。
 
 玩家身份分三层：
 

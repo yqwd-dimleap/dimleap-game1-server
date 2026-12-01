@@ -103,6 +103,23 @@ export const rewardClaims = mysqlTable(
   (table) => [primaryKey({ columns: [table.playerId, table.seasonId, table.rewardType, table.rewardId] })],
 );
 
+export const sidebarDailyStates = mysqlTable(
+  "sidebar_daily_states",
+  {
+    playerId: bigint("player_id", { mode: "bigint" })
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    claimDate: varchar("claim_date", { length: 10 }).notNull(),
+    enteredAt: timestamp("entered_at"),
+    claimedAt: timestamp("claimed_at"),
+    rewardCoins: int("reward_coins", { unsigned: true }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.claimDate] }),
+    index("sidebar_daily_claimed_idx").on(table.claimDate, table.claimedAt),
+  ],
+);
+
 export const playerPublicIds = mysqlTable(
   "player_public_ids",
   {
@@ -117,3 +134,4 @@ export const playerPublicIds = mysqlTable(
 export type PlayerRow = typeof players.$inferSelect;
 export type HeroProgressRow = typeof heroProgress.$inferSelect;
 export type BattleResultRow = typeof battleResults.$inferSelect;
+export type SidebarDailyStateRow = typeof sidebarDailyStates.$inferSelect;
