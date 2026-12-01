@@ -37,6 +37,22 @@ export async function buildApp(options: BuildOptions = {}): Promise<FastifyInsta
     requestTimeout: 15_000,
   });
 
+  // Douyin mini-game clients send `content-type: application/json` with an empty body for
+  // body-less actions (for example POST /sidebar/entered). Treat that as `{}` instead of
+  // rejecting it with FST_ERR_CTP_EMPTY_JSON_BODY; malformed JSON still fails with 400.
+  app.removeContentTypeParser("application/json");
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (_request, body, done) => {
+    if (typeof body === "string" && body.trim() === "") {
+      done(null, {});
+      return;
+    }
+    try {
+      done(null, JSON.parse(body as string));
+    } catch {
+      done(new AppError(400, "INVALID_JSON_BODY", "请求体不是有效的 JSON"), undefined);
+    }
+  });
+
   const cache = new OptionalRedis(env.redisUrl, app.log);
 
   await app.register(cors, {
