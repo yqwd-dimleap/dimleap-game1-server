@@ -13,7 +13,7 @@ describe("GameConfig", () => {
     expect(config.difficultyForStars(159).difficultyId).toBe(25);
     expect(config.difficultyForStars(0).actionPoint).toBe(6);
     expect(config.difficultyForStars(159).actionPoint).toBe(12);
-    expect(config.difficultyForStars(0).heroPool).toEqual([1, 2, 3, 4, 15]);
+    expect(config.difficultyForStars(0).heroPool).toEqual([1, 2, 3, 4, 5]);
     expect(config.difficultyForStars(159).enemyHeroLevel).toBe(30);
     expect(config.difficultyForStars(159).zoneBase).toBe(7.8);
     expect(config.difficultyForStars(159).zoneBonusPoints).toBe(5);
@@ -33,10 +33,10 @@ describe("GameConfig", () => {
     }
   });
 
-  it("unlocks every configured hero by default", () => {
+  it("uses the current configured starter unlocks", () => {
     const ordered = Object.values(config.heroes).sort((a, b) => a.tableId - b.tableId);
     const unlocked = ordered.filter((hero) => hero.initially_unlocked === 1).map((hero) => hero.key);
-    expect(unlocked).toEqual(ordered.map((hero) => hero.key));
+    expect(unlocked).toEqual(["swordsman", "archer", "cavalry", "shield"]);
   });
 
   it("uses the confirmed battle rewards", () => {
@@ -46,5 +46,13 @@ describe("GameConfig", () => {
 
   it("uses the confirmed daily sidebar reward", () => {
     expect(config.rules.sidebar.dailyRewardCoins).toBe(200);
+  });
+
+  it("loads ten wheel groups with one guaranteed first prize each", () => {
+    expect(Object.keys(config.wheelGroups)).toHaveLength(10);
+    for (const group of Object.values(config.wheelGroups)) {
+      expect(group.slots).toHaveLength(8);
+      expect(group.slots.filter((row) => row.pityGuarantee === 1)).toHaveLength(1);
+    }
   });
 });

@@ -118,10 +118,13 @@ config/leaderboard-bots.json
 - `POST /heroes/upgrade`
 - `POST /battles/start`
 - `POST /battles/finish`
+- `POST /battles/double`
 - `POST /season/rewards/claim`
 - `GET /sidebar/state`
 - `POST /sidebar/entered`
 - `POST /sidebar/reward/claim`
+- `GET /wheel/state`
+- `POST /wheel/draw`
 - `GET /leaderboard`
 
 健康检查：
@@ -186,6 +189,20 @@ POST /sidebar/reward/claim
 每天 0 点自然切换到新的日期记录，因此按钮重新变为 `enter`。领取奖励和玩家金币在同一个事务中更新，
 重复请求返回幂等结果，不会重复发放金币。`game-rules.json` 中的 `sidebar.dailyRewardCoins` 当前为 200。
 
+### 每日转盘
+
+`GET /wheel/state` 返回中国标准时间当天的转盘组、保底剩余次数和免费次数状态。
+`POST /wheel/draw` 接收 `mode=paid|free` 与客户端生成的 `requestId`：
+
+- `paid` 每次扣除 200 金币；金币不足返回 `WHEEL_COINS_INSUFFICIENT`。
+- `free` 每天限制一次，返回 `WHEEL_FREE_DRAW_USED` 后当天不可再使用。
+- 服务端按 `wheel_reward_config` 的权重抽奖，保底剩余为 1 时强制一等奖，中一等奖后恢复 10 次。
+- 金币奖励直接入玩家钱包，碎片奖励直接写入对应英雄进度。
+- 同一玩家、同一 `requestId` 的重试返回原结果，不重复扣费或发奖。
+
+抖音客户端只在激励视频完整结束后调用免费抽奖；服务端负责每日次数限制。若需要防止伪造客户端直接调用
+免费接口，后续还需接入抖音广告服务端回调并以平台签名票据代替当前客户端完成态。
+
 玩家身份分三层：
 
 - 内部主键 `players.id`：有符号 Int64 雪花 ID，仅数据库和 JWT 使用
@@ -210,13 +227,20 @@ npm run ids:seed -- --count=5000
 4. 客户端使用服务端难度运行 AI 战斗。
 5. 系列赛结束后调用 `/battles/finish`，只提交 `win` 或 `loss`。
 6. 同一 `battleId` 重复提交返回首次结果，不重复发奖。
+7. 客户端完整播放抖音激励视频后可调用 `/battles/double`；服务端用同一对局票据发放一次额外金币和军功，
+   不修改星数和比赛场数。
 
 当前奖励：
 
 - 胜利：金币 +200、星数 +1、军功 +10
 - 失败：金币 +100、星数 −1、军功 0
+- 双倍胜利：金币 +400、星数仍为 +1、军功 +20
+- 双倍失败：金币 +200、星数仍为 −1、军功 0
 - 星数最低为 0
 - 战斗不发放英雄碎片
+
+`battle_results.doubled_at` 保证同一对局只能领取一次双倍奖励。服务端当前能防止重复领取，但无法仅凭
+客户端调用证明广告确实播放完成；需要强反作弊时应接入抖音广告服务端回调并校验平台签名。
 
 ## 英雄碎片
 

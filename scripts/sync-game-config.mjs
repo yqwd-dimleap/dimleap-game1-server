@@ -16,6 +16,7 @@ const files = [
   "rank_config.json",
   "season_merit_reward.json",
   "season_ranking_reward.json",
+  "wheel_reward_config.json",
 ];
 
 await mkdir(target, { recursive: true });

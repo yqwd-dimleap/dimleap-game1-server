@@ -1,5 +1,5 @@
 {
-  "configVersion": "e8fbbf68348d432f4a17779e8997b920878c60c762949b0c6aa2fd64289d1222",
+  "configVersion": "455d9566d09d478d738f233635957b14bb8bae3bc96d4217043a69d4aede62c1",
   "files": [
     "ai_difficulty_config.json",
     "hero_config.json",
@@ -7,6 +7,7 @@
     "item_config.json",
     "rank_config.json",
     "season_merit_reward.json",
-    "season_ranking_reward.json"
+    "season_ranking_reward.json",
+    "wheel_reward_config.json"
   ]
 }

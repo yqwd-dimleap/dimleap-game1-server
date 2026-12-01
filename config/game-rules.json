@@ -20,6 +20,10 @@
   "sidebar": {
     "dailyRewardCoins": 200
   },
+  "wheel": {
+    "paidCostCoins": 200,
+    "pityLimit": 10
+  },
   "leaderboard": {
     "limit": 100,
     "cacheTtlSeconds": 30

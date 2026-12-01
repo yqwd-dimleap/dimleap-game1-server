@@ -19,6 +19,7 @@ import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerPlayerRoutes } from "./routes/player.js";
 import { registerSeasonRoutes } from "./routes/season.js";
 import { registerSidebarRoutes } from "./routes/sidebar.js";
+import { registerWheelRoutes } from "./routes/wheel.js";
 
 interface BuildOptions {
   logger?: boolean;
@@ -120,6 +121,7 @@ export async function buildApp(options: BuildOptions = {}): Promise<FastifyInsta
       await registerSeasonRoutes(api);
       await registerLeaderboardRoutes(api, cache);
       await registerSidebarRoutes(api);
+      await registerWheelRoutes(api);
     },
     { prefix: "/api/v1" },
   );

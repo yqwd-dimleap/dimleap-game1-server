@@ -29,6 +29,20 @@
       "when": 1796097827933,
       "tag": "0003_hot_miss_america",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796116817008,
+      "tag": "0004_rare_xorn",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796121737968,
+      "tag": "0005_smooth_jigsaw",
+      "breakpoints": true
     }
   ]
 }

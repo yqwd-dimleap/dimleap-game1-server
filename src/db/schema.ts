@@ -82,6 +82,7 @@ export const battleResults = mysqlTable(
     rewardJson: json("reward_json").$type<Record<string, unknown>>().notNull(),
     startedAt: timestamp("started_at").notNull(),
     finishedAt: timestamp("finished_at").notNull(),
+    doubledAt: timestamp("doubled_at"),
   },
   (table) => [
     index("battle_player_finished_idx").on(table.playerId, table.finishedAt),
@@ -120,6 +121,52 @@ export const sidebarDailyStates = mysqlTable(
   ],
 );
 
+export const wheelDailyStates = mysqlTable(
+  "wheel_daily_states",
+  {
+    playerId: bigint("player_id", { mode: "bigint" })
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    drawDate: varchar("draw_date", { length: 10 }).notNull(),
+    wheelGroupId: int("wheel_group_id", { unsigned: true }).notNull(),
+    freeDrawAt: timestamp("free_draw_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.playerId, table.drawDate] })],
+);
+
+export const wheelPlayerStates = mysqlTable("wheel_player_states", {
+  playerId: bigint("player_id", { mode: "bigint" })
+    .primaryKey()
+    .references(() => players.id, { onDelete: "cascade" }),
+  pityLeft: int("pity_left", { unsigned: true }).notNull().default(10),
+  updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
+});
+
+export const wheelDraws = mysqlTable(
+  "wheel_draws",
+  {
+    playerId: bigint("player_id", { mode: "bigint" })
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    requestId: varchar("request_id", { length: 64 }).notNull(),
+    drawDate: varchar("draw_date", { length: 10 }).notNull(),
+    wheelGroupId: int("wheel_group_id", { unsigned: true }).notNull(),
+    wheelItemId: int("wheel_item_id", { unsigned: true }).notNull(),
+    slot: tinyint("slot", { unsigned: true }).notNull(),
+    mode: varchar("mode", { length: 8 }).notNull(),
+    cost: int("cost", { unsigned: true }).notNull(),
+    coinsAfter: bigint("coins_after", { mode: "number", unsigned: true }).notNull(),
+    pityLeftAfter: int("pity_left_after", { unsigned: true }).notNull(),
+    resultJson: json("result_json").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.playerId, table.requestId] }),
+    index("wheel_draw_date_idx").on(table.drawDate),
+  ],
+);
+
 export const playerPublicIds = mysqlTable(
   "player_public_ids",
   {
@@ -135,3 +182,6 @@ export type PlayerRow = typeof players.$inferSelect;
 export type HeroProgressRow = typeof heroProgress.$inferSelect;
 export type BattleResultRow = typeof battleResults.$inferSelect;
 export type SidebarDailyStateRow = typeof sidebarDailyStates.$inferSelect;
+export type WheelDailyStateRow = typeof wheelDailyStates.$inferSelect;
+export type WheelPlayerStateRow = typeof wheelPlayerStates.$inferSelect;
+export type WheelDrawRow = typeof wheelDraws.$inferSelect;

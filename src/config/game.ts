@@ -124,6 +124,29 @@ export interface RankingRewardRow {
   items: readonly { id: number; amount: number }[];
 }
 
+export interface WheelRewardRow {
+  wheelItemId: number;
+  wheelGroupId: number;
+  wheelGroupName: string;
+  prizeTier: number;
+  tierName: string;
+  itemId: number;
+  itemName: string;
+  itemNum: number;
+  weight: number;
+  prob: number;
+  pityGuarantee: number;
+  slot: number;
+  isBuff: number;
+}
+
+export interface WheelRewardGroup {
+  id: number;
+  name: string;
+  slots: readonly WheelRewardRow[];
+  totalWeight: number;
+}
+
 export interface BattleRewardRule {
   coins: number;
   stars: number;
@@ -143,6 +166,10 @@ export interface GameRules {
   };
   sidebar: {
     dailyRewardCoins: number;
+  };
+  wheel: {
+    paidCostCoins: number;
+    pityLimit: number;
   };
   leaderboard: {
     limit: number;
@@ -221,7 +248,7 @@ function flag(value: unknown, label: string): number {
 
 function validateRules(value: unknown): GameRules {
   const rules = value as Partial<GameRules>;
-  if (!rules || typeof rules !== "object" || !rules.battle || !rules.sidebar || !rules.leaderboard) {
+  if (!rules || typeof rules !== "object" || !rules.battle || !rules.sidebar || !rules.wheel || !rules.leaderboard) {
     throw new Error("game-rules.json: invalid root object");
   }
   text(rules.seasonId, "game-rules.seasonId");
@@ -240,6 +267,8 @@ function validateRules(value: unknown): GameRules {
   const maxDuration = integer(battle.maximumDurationSeconds, "game-rules.battle.maximumDurationSeconds", 1);
   if (minDuration >= maxDuration || ttl < maxDuration) throw new Error("game-rules: invalid battle time limits");
   integer(rules.sidebar.dailyRewardCoins, "game-rules.sidebar.dailyRewardCoins", 1);
+  integer(rules.wheel.paidCostCoins, "game-rules.wheel.paidCostCoins", 1);
+  integer(rules.wheel.pityLimit, "game-rules.wheel.pityLimit", 1);
   integer(rules.leaderboard.limit, "game-rules.leaderboard.limit", 1);
   integer(rules.leaderboard.cacheTtlSeconds, "game-rules.leaderboard.cacheTtlSeconds", 1);
   return rules as GameRules;
@@ -274,6 +303,7 @@ export class GameConfig {
   readonly difficulties: Readonly<Record<number, DifficultyConfigRow>>;
   readonly milestones: readonly MeritRewardRow[];
   readonly rankingRewards: readonly RankingRewardRow[];
+  readonly wheelGroups: Readonly<Record<number, WheelRewardGroup>>;
   readonly bots: readonly LeaderboardBot[];
 
   constructor(directory = process.env.GAME_CONFIG_DIR ?? path.resolve(process.cwd(), "config")) {
@@ -286,6 +316,7 @@ export class GameConfig {
       ranks: asTable("rank_config.json", readJson(path.join(gameDirectory, "rank_config.json"))),
       merit: asTable("season_merit_reward.json", readJson(path.join(gameDirectory, "season_merit_reward.json"))),
       ranking: asTable("season_ranking_reward.json", readJson(path.join(gameDirectory, "season_ranking_reward.json"))),
+      wheel: asTable("wheel_reward_config.json", readJson(path.join(gameDirectory, "wheel_reward_config.json"))),
     };
 
     this.configVersion = text(
@@ -477,6 +508,70 @@ export class GameConfig {
         };
       }),
     );
+
+    const wheelGroups: Record<number, { id: number; name: string; slots: WheelRewardRow[]; totalWeight: number }> = {};
+    for (const [rawId, rawRow] of Object.entries(raw.wheel)) {
+      const wheelItemId = integer(Number(rawId), `wheel_reward_config/${rawId}`, 1);
+      const wheelGroupId = integer(rawRow.wheel_group_id, `wheel_reward_config/${rawId}/wheel_group_id`, 1);
+      const itemId = integer(rawRow.item_id, `wheel_reward_config/${rawId}/item_id`, 1);
+      const prizeTier = integer(rawRow.prize_tier, `wheel_reward_config/${rawId}/prize_tier`, 1);
+      const weight = integer(rawRow.weight, `wheel_reward_config/${rawId}/weight`, 1);
+      const slot = integer(rawRow.slot, `wheel_reward_config/${rawId}/slot`, 1);
+      if (slot > 8) throw new Error(`wheel_reward_config/${rawId}/slot: expected 1..8`);
+      const prob = number(rawRow.prob, `wheel_reward_config/${rawId}/prob`);
+      if (prob > 1) throw new Error(`wheel_reward_config/${rawId}/prob: expected <= 1`);
+      if (!this.items[itemId]) throw new Error(`wheel_reward_config/${rawId}: unknown item ${itemId}`);
+      const groupName = text(rawRow.wheel_group_name, `wheel_reward_config/${rawId}/wheel_group_name`);
+      const group = wheelGroups[wheelGroupId] ??= {
+        id: wheelGroupId,
+        name: groupName,
+        slots: [],
+        totalWeight: 0,
+      };
+      if (group.name !== groupName) throw new Error(`wheel_reward_config/${rawId}: inconsistent group name`);
+      group.slots.push({
+        wheelItemId,
+        wheelGroupId,
+        wheelGroupName: groupName,
+        prizeTier,
+        tierName: text(rawRow.tier_name, `wheel_reward_config/${rawId}/tier_name`),
+        itemId,
+        itemName: text(rawRow.item_name, `wheel_reward_config/${rawId}/item_name`),
+        itemNum: integer(rawRow.item_num, `wheel_reward_config/${rawId}/item_num`, 1),
+        weight,
+        prob,
+        pityGuarantee: flag(rawRow.pity_guarantee, `wheel_reward_config/${rawId}/pity_guarantee`),
+        slot,
+        isBuff: flag(rawRow.is_buff, `wheel_reward_config/${rawId}/is_buff`),
+      });
+      group.totalWeight += weight;
+    }
+    const wheelGroupIds = Object.keys(wheelGroups).map(Number).sort((a, b) => a - b);
+    if (wheelGroupIds.length !== 10) {
+      throw new Error(`wheel_reward_config: expected 10 groups, got ${wheelGroupIds.length}`);
+    }
+    for (const groupId of wheelGroupIds) {
+      const group = wheelGroups[groupId]!;
+      group.slots.sort((a, b) => a.slot - b.slot);
+      if (group.slots.length !== 8 || group.slots.some((row, index) => row.slot !== index + 1)) {
+        throw new Error(`wheel_reward_config/${groupId}: expected slots 1..8`);
+      }
+      const firstPrizes = group.slots.filter((row) => row.prizeTier === 1);
+      if (firstPrizes.length !== 1 || firstPrizes[0]?.pityGuarantee !== 1) {
+        throw new Error(`wheel_reward_config/${groupId}: expected one pity-guaranteed first prize`);
+      }
+    }
+    const frozenWheelGroups: Record<number, WheelRewardGroup> = {};
+    for (const groupId of wheelGroupIds) {
+      const group = wheelGroups[groupId]!;
+      frozenWheelGroups[groupId] = Object.freeze({
+        id: group.id,
+        name: group.name,
+        slots: Object.freeze(group.slots),
+        totalWeight: group.totalWeight,
+      });
+    }
+    this.wheelGroups = Object.freeze(frozenWheelGroups);
   }
 
   rankForStars(stars: number): RankConfigRow {
@@ -511,6 +606,10 @@ export class GameConfig {
 
   meritReward(id: number): MeritRewardRow | undefined {
     return this.milestones.find((row) => row.id === id);
+  }
+
+  wheelGroup(id: number): WheelRewardGroup | undefined {
+    return this.wheelGroups[id];
   }
 
   configDigest(): string {

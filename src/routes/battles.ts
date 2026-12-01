@@ -18,6 +18,10 @@ const FinishBody = Type.Object({
   result: Type.Union([Type.Literal("win"), Type.Literal("loss")]),
 });
 
+const DoubleBody = Type.Object({
+  ticket: Type.String({ minLength: 20, maxLength: 8192 }),
+});
+
 function mapForBattle(battleId: string): { mapId: string; zoneSeed: number } {
   const digest = createHash("sha256").update(battleId).digest();
   const row = (digest[0]! % 5) + 1;
@@ -196,6 +200,96 @@ export async function registerBattleRoutes(app: FastifyInstance): Promise<void> 
         }
         throw error;
       }
+    },
+  );
+
+  app.post<{ Body: Static<typeof DoubleBody> }>(
+    "/battles/double",
+    {
+      schema: {
+        body: DoubleBody,
+        tags: ["battle"],
+        summary: "Grant the one-time doubled battle coin and merit reward",
+      },
+    },
+    async (request) => {
+      const playerId = await requirePlayerId(request);
+      let ticket: BattleTicketPayload;
+      try {
+        ticket = app.jwt.verify<BattleTicketPayload>(request.body.ticket);
+      } catch {
+        return unauthorized("对局票据无效或已过期");
+      }
+      if (ticket.aud !== "battle" || ticket.sub !== String(playerId) || !ticket.battleId) {
+        return unauthorized("对局票据与当前玩家不匹配");
+      }
+      if (ticket.configVersion !== gameConfig.configVersion) {
+        throw conflict("CONFIG_VERSION_MISMATCH", "对局使用了旧配置，不能领取双倍奖励");
+      }
+
+      return db.transaction(async (tx) => {
+        const [player] = await tx.select().from(players).where(eq(players.id, playerId)).for("update").limit(1);
+        if (!player) throw new AppError(404, "PLAYER_NOT_FOUND", "玩家不存在");
+        const [battle] = await tx
+          .select()
+          .from(battleResults)
+          .where(eq(battleResults.battleId, ticket.battleId!))
+          .for("update")
+          .limit(1);
+        if (!battle) throw conflict("BATTLE_NOT_SETTLED", "对局尚未完成基础结算");
+        if (battle.playerId !== playerId) throw conflict("BATTLE_OWNER_MISMATCH", "对局不属于当前玩家");
+        if (battle.doubledAt) {
+          return {
+            data: {
+              duplicate: true,
+              reward: battle.rewardJson,
+              player: {
+                coins: Number(player.coins),
+                netStars: player.netStars,
+                matches: player.matches,
+                merit: player.merit,
+              },
+            },
+          };
+        }
+
+        const base = battle.rewardJson as {
+          coins?: unknown;
+          merit?: unknown;
+        };
+        if (typeof base.coins !== "number" || !Number.isSafeInteger(base.coins) || base.coins < 0 ||
+            typeof base.merit !== "number" || !Number.isSafeInteger(base.merit) || base.merit < 0) {
+          throw new AppError(500, "BATTLE_REWARD_INVALID", "对局基础奖励数据异常");
+        }
+        const doubledReward = {
+          ...battle.rewardJson,
+          coins: base.coins * 2,
+          merit: base.merit * 2,
+        };
+        const coins = Number(player.coins) + base.coins;
+        const merit = player.merit + base.merit;
+        const doubledAt = new Date();
+        await tx
+          .update(players)
+          .set({ coins, merit })
+          .where(eq(players.id, playerId));
+        await tx
+          .update(battleResults)
+          .set({ rewardJson: doubledReward, doubledAt })
+          .where(eq(battleResults.battleId, battle.battleId));
+        return {
+          data: {
+            duplicate: false,
+            reward: doubledReward,
+            player: {
+              coins,
+              netStars: player.netStars,
+              matches: player.matches,
+              merit,
+            },
+          },
+        };
+      });
     },
   );
 }
