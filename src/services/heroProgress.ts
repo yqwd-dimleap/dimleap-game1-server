@@ -23,7 +23,7 @@ export function applyFragmentGrant(
   if (!Number.isSafeInteger(unlockFragments) || unlockFragments < 0) {
     throw new Error("unlock fragment cost must be a non-negative integer");
   }
-  if (current.unlocked) return { ...current, shards: current.shards + amount };
+  if (current.unlocked) return { level: current.level, shards: current.shards + amount, unlocked: true };
   const shards = current.shards + amount;
   if (unlockFragments === 0 || shards >= unlockFragments) {
     return { level: current.level, shards: shards - unlockFragments, unlocked: true };

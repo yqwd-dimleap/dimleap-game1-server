@@ -23,6 +23,19 @@ describe("hero fragment progression", () => {
       .toEqual({ level: 1, shards: 2, unlocked: true });
   });
 
+  it("does not leak bigint database fields into the serializable grant result", () => {
+    const databaseRow = {
+      playerId: 1n,
+      heroKey: "guanyu",
+      level: 1,
+      shards: 2,
+      unlocked: true,
+    };
+    const next = applyFragmentGrant(databaseRow, 2, 2);
+    expect(next).toEqual({ level: 1, shards: 4, unlocked: true });
+    expect(() => JSON.stringify(next)).not.toThrow();
+  });
+
   it("requires two fragments for every initially locked hero", () => {
     for (const hero of Object.values(gameConfig.heroes)) {
       if (hero.initially_unlocked === 0) expect(hero.unlock_fragments).toBe(2);
