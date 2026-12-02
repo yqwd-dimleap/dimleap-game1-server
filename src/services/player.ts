@@ -207,28 +207,42 @@ export async function updatePlayerProfile(
  * 每次下发玩家快照时补齐默认解锁，并补偿旧数据中已经攒够碎片但尚未解锁的英雄。
  * 只做 0 -> 1：玩家已解锁的英雄不会因为配置改动被锁回去。
  */
-async function applyConfiguredUnlocks(playerId: bigint, heroes: HeroProgressRow[]): Promise<void> {
-  for (const hero of heroes) {
-    if (hero.unlocked) continue;
-    const config = gameConfig.heroes[hero.heroKey as HeroKey];
-    if (!config) continue;
-    const next = config.initially_unlocked === 1
-      ? { ...hero, unlocked: true }
-      : applyFragmentGrant(hero, config.unlock_fragments, 0);
-    if (next.shards === hero.shards && next.unlocked === hero.unlocked) continue;
-    await db
-      .update(heroProgress)
-      .set({ shards: next.shards, unlocked: next.unlocked })
-      .where(and(eq(heroProgress.playerId, playerId), eq(heroProgress.heroKey, hero.heroKey)));
-    hero.shards = next.shards;
-    hero.unlocked = next.unlocked;
-  }
+async function loadHeroesWithConfiguredUnlocks(playerId: bigint): Promise<HeroProgressRow[]> {
+  return db.transaction(async (tx) => {
+    const [player] = await tx
+      .select({ id: players.id })
+      .from(players)
+      .where(eq(players.id, playerId))
+      .for("update")
+      .limit(1);
+    if (!player) throw new AppError(401, "PLAYER_NOT_FOUND", "玩家数据已不存在，请重新登录");
+    const heroes = await tx
+      .select()
+      .from(heroProgress)
+      .where(eq(heroProgress.playerId, playerId))
+      .for("update");
+    for (const hero of heroes) {
+      if (hero.unlocked) continue;
+      const config = gameConfig.heroes[hero.heroKey as HeroKey];
+      if (!config) continue;
+      const next = config.initially_unlocked === 1
+        ? { level: hero.level, shards: hero.shards, unlocked: true }
+        : applyFragmentGrant(hero, config.unlock_fragments, 0);
+      if (next.shards === hero.shards && next.unlocked === hero.unlocked) continue;
+      await tx
+        .update(heroProgress)
+        .set({ shards: next.shards, unlocked: next.unlocked })
+        .where(and(eq(heroProgress.playerId, playerId), eq(heroProgress.heroKey, hero.heroKey)));
+      hero.shards = next.shards;
+      hero.unlocked = next.unlocked;
+    }
+    return heroes;
+  });
 }
 
 export async function playerSnapshot(playerId: bigint) {
   const player = await loadCurrentPlayer(playerId);
-  const heroes = await db.select().from(heroProgress).where(eq(heroProgress.playerId, playerId));
-  await applyConfiguredUnlocks(playerId, heroes);
+  const heroes = await loadHeroesWithConfiguredUnlocks(playerId);
   const claims = await db
     .select({ rewardType: rewardClaims.rewardType, rewardId: rewardClaims.rewardId })
     .from(rewardClaims)

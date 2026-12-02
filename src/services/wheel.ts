@@ -193,7 +193,16 @@ export async function drawWheel(
       .limit(1);
     if (previous) {
       if (previous.mode !== mode) throw new AppError(409, "WHEEL_REQUEST_CONFLICT", "抽奖请求编号已被其他模式使用");
-      return { ...parseJson<WheelDrawResult>(previous.resultJson, {} as WheelDrawResult), duplicate: true };
+      const stored = parseJson<WheelDrawResult>(previous.resultJson, {} as WheelDrawResult);
+      // 重放时只回放奖励结果，余额和保底进度必须取当前值，否则客户端会退回旧的金币数。
+      const daily = await ensureDailyState(tx, playerId, date);
+      const pityLeft = await ensurePlayerState(tx, playerId);
+      return {
+        ...stored,
+        ...stateFrom(daily.date, daily.groupId, pityLeft, now),
+        coins: Number(player.coins),
+        duplicate: true,
+      };
     }
 
     const daily = await ensureDailyState(tx, playerId, date);
