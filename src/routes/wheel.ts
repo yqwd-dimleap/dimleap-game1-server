@@ -11,7 +11,7 @@ const DrawBody = Type.Object({
 export async function registerWheelRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     "/wheel/state",
-    { schema: { tags: ["wheel"], summary: "Today's wheel group, pity progress and free draw availability" } },
+    { schema: { tags: ["wheel"], summary: "Today's wheel group, pity progress and rewarded-ad free draw eligibility" } },
     async (request) => ({ data: await getWheelState(await requirePlayerId(request)) }),
   );
 

@@ -94,7 +94,6 @@ function stateFrom(
   date: string,
   groupId: number,
   pityLeft: number,
-  freeDrawAt: Date | null,
   now: Date,
 ): WheelState {
   const firstGroupId = groupIds()[0];
@@ -105,7 +104,8 @@ function stateFrom(
     groupId: group.id,
     groupName: group.name,
     leftTimes: pityLeft,
-    freeAvailable: !freeDrawAt,
+    // Free draws are unlocked by watching a fresh rewarded ad each time.
+    freeAvailable: true,
     nextResetAt: wheelNextResetAt(now),
   };
 }
@@ -114,7 +114,7 @@ async function ensureDailyState(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   playerId: bigint,
   date: string,
-): Promise<{ date: string; groupId: number; freeDrawAt: Date | null }> {
+): Promise<{ date: string; groupId: number }> {
   const [existing] = await tx
     .select()
     .from(wheelDailyStates)
@@ -130,7 +130,7 @@ async function ensureDailyState(
         .where(and(eq(wheelDailyStates.playerId, playerId), eq(wheelDailyStates.drawDate, date)));
       existing.wheelGroupId = groupId;
     }
-    return { date, groupId: existing.wheelGroupId, freeDrawAt: existing.freeDrawAt };
+    return { date, groupId: existing.wheelGroupId };
   }
   const groupId = pickDailyWheelGroupIds(groupIds(), () => randomInt(0, 1_000_000) / 1_000_000);
   await tx.insert(wheelDailyStates).values({
@@ -139,7 +139,7 @@ async function ensureDailyState(
     wheelGroupId: groupId,
     freeDrawAt: null,
   });
-  return { date, groupId, freeDrawAt: null };
+  return { date, groupId };
 }
 
 async function ensurePlayerState(
@@ -171,7 +171,7 @@ export async function getWheelState(playerId: bigint, now = new Date()): Promise
     if (!player) throw new AppError(401, "PLAYER_NOT_FOUND", "玩家数据已不存在，请重新登录");
     const daily = await ensureDailyState(tx, playerId, date);
     const pityLeft = await ensurePlayerState(tx, playerId);
-    return stateFrom(daily.date, daily.groupId, pityLeft, daily.freeDrawAt, now);
+    return stateFrom(daily.date, daily.groupId, pityLeft, now);
   });
 }
 
@@ -201,9 +201,6 @@ export async function drawWheel(
     const cost = mode === "paid" ? gameConfig.rules.wheel.paidCostCoins : 0;
     if (mode === "paid" && Number(player.coins) < cost)
       throw new AppError(409, "WHEEL_COINS_INSUFFICIENT", `金币不足，需要 ${cost} 金币`);
-    if (mode === "free" && daily.freeDrawAt)
-      throw new AppError(409, "WHEEL_FREE_DRAW_USED", "今日免费抽奖次数已使用");
-
     const group = gameConfig.wheelGroup(daily.groupId);
     if (!group) throw new AppError(500, "WHEEL_GROUP_MISSING", "今日转盘配置不存在");
     const reward = pickWheelReward(group, pityLeft, Math.random);
@@ -236,7 +233,7 @@ export async function drawWheel(
     if (!Number.isSafeInteger(coins) || coins < 0) throw new AppError(500, "WHEEL_BALANCE_INVALID", "玩家金币余额异常");
 
     const result: WheelDrawResult = {
-      ...stateFrom(daily.date, group.id, pityAfter, mode === "free" ? now : daily.freeDrawAt, now),
+      ...stateFrom(daily.date, group.id, pityAfter, now),
       requestId,
       duplicate: false,
       mode,

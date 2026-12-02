@@ -147,6 +147,9 @@ export async function registerBattleRoutes(app: FastifyInstance): Promise<void> 
             merit: rewardRule.merit,
             starsBefore: player.netStars,
             starsAfter,
+            baseCoins: rewardRule.coins,
+            baseMerit: rewardRule.merit,
+            doubleCount: 0,
           };
           const finishedAt = new Date();
           await tx.insert(battleResults).values({
@@ -209,7 +212,7 @@ export async function registerBattleRoutes(app: FastifyInstance): Promise<void> 
       schema: {
         body: DoubleBody,
         tags: ["battle"],
-        summary: "Grant the one-time doubled battle coin and merit reward",
+        summary: "Grant one additional base battle reward after each rewarded ad",
       },
     },
     async (request) => {
@@ -238,36 +241,44 @@ export async function registerBattleRoutes(app: FastifyInstance): Promise<void> 
           .limit(1);
         if (!battle) throw conflict("BATTLE_NOT_SETTLED", "对局尚未完成基础结算");
         if (battle.playerId !== playerId) throw conflict("BATTLE_OWNER_MISMATCH", "对局不属于当前玩家");
-        if (battle.doubledAt) {
-          return {
-            data: {
-              duplicate: true,
-              reward: battle.rewardJson,
-              player: {
-                coins: Number(player.coins),
-                netStars: player.netStars,
-                matches: player.matches,
-                merit: player.merit,
-              },
-            },
-          };
-        }
-
         const base = battle.rewardJson as {
           coins?: unknown;
           merit?: unknown;
+          baseCoins?: unknown;
+          baseMerit?: unknown;
+          doubleCount?: unknown;
         };
         if (typeof base.coins !== "number" || !Number.isSafeInteger(base.coins) || base.coins < 0 ||
             typeof base.merit !== "number" || !Number.isSafeInteger(base.merit) || base.merit < 0) {
           throw new AppError(500, "BATTLE_REWARD_INVALID", "对局基础奖励数据异常");
         }
+        const legacyDoubleCount = battle.doubledAt ? 1 : 0;
+        const previousDoubleCount =
+          typeof base.doubleCount === "number" && Number.isSafeInteger(base.doubleCount) && base.doubleCount >= 0
+            ? base.doubleCount
+            : legacyDoubleCount;
+        const baseCoins =
+          typeof base.baseCoins === "number" && Number.isSafeInteger(base.baseCoins) && base.baseCoins >= 0
+            ? base.baseCoins
+            : base.coins / (previousDoubleCount + 1);
+        const baseMerit =
+          typeof base.baseMerit === "number" && Number.isSafeInteger(base.baseMerit) && base.baseMerit >= 0
+            ? base.baseMerit
+            : base.merit / (previousDoubleCount + 1);
+        if (!Number.isSafeInteger(baseCoins) || !Number.isSafeInteger(baseMerit)) {
+          throw new AppError(500, "BATTLE_BASE_REWARD_INVALID", "对局基础奖励数据异常");
+        }
+        const doubleCount = previousDoubleCount + 1;
         const doubledReward = {
           ...battle.rewardJson,
-          coins: base.coins * 2,
-          merit: base.merit * 2,
+          coins: baseCoins * (doubleCount + 1),
+          merit: baseMerit * (doubleCount + 1),
+          baseCoins,
+          baseMerit,
+          doubleCount,
         };
-        const coins = Number(player.coins) + base.coins;
-        const merit = player.merit + base.merit;
+        const coins = Number(player.coins) + baseCoins;
+        const merit = player.merit + baseMerit;
         const doubledAt = new Date();
         await tx
           .update(players)
