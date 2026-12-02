@@ -3,7 +3,6 @@ import { and, eq } from "drizzle-orm";
 import { gameConfig, type WheelRewardGroup, type WheelRewardRow } from "../config/game.js";
 import { db } from "../db/client.js";
 import {
-  heroProgress,
   players,
   wheelDailyStates,
   wheelDraws,
@@ -11,6 +10,7 @@ import {
 } from "../db/schema.js";
 import { AppError } from "../lib/errors.js";
 import { parseJson } from "../lib/json.js";
+import { grantHeroShards } from "./heroProgress.js";
 
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1_000;
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -216,19 +216,7 @@ export async function drawWheel(
     } else {
       const hero = gameConfig.heroByFragmentItemId[reward.itemId];
       if (!hero) throw new AppError(500, "WHEEL_HERO_MISSING", "转盘碎片没有对应英雄");
-      const [progress] = await tx
-        .select()
-        .from(heroProgress)
-        .where(and(eq(heroProgress.playerId, playerId), eq(heroProgress.heroKey, hero.key)))
-        .for("update")
-        .limit(1);
-      if (!progress) throw new AppError(500, "WHEEL_HERO_PROGRESS_MISSING", "玩家英雄进度不存在");
-      const shards = progress.shards + reward.itemNum;
-      await tx
-        .update(heroProgress)
-        .set({ shards })
-        .where(and(eq(heroProgress.playerId, playerId), eq(heroProgress.heroKey, hero.key)));
-      heroResult = { key: hero.key, level: progress.level, shards, unlocked: Boolean(progress.unlocked) };
+      heroResult = { key: hero.key, ...await grantHeroShards(tx, playerId, hero.key, reward.itemNum) };
     }
     if (!Number.isSafeInteger(coins) || coins < 0) throw new AppError(500, "WHEEL_BALANCE_INVALID", "玩家金币余额异常");
 

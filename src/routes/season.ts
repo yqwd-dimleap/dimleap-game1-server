@@ -3,9 +3,10 @@ import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { gameConfig } from "../config/game.js";
 import { db } from "../db/client.js";
-import { heroProgress, players, rewardClaims } from "../db/schema.js";
+import { players, rewardClaims } from "../db/schema.js";
 import { requirePlayerId } from "../lib/auth.js";
 import { AppError, badRequest } from "../lib/errors.js";
+import { grantHeroShards } from "../services/heroProgress.js";
 
 const ClaimBody = Type.Object({
   rewardId: Type.Integer({ minimum: 1 }),
@@ -84,17 +85,7 @@ export async function registerSeasonRoutes(app: FastifyInstance): Promise<void> 
             }
             const hero = gameConfig.heroByFragmentItemId[item.id];
             if (!hero) throw new AppError(500, "INVALID_FRAGMENT_ITEM", "英雄碎片配置无效");
-            const [progress] = await tx
-              .select()
-              .from(heroProgress)
-              .where(and(eq(heroProgress.playerId, playerId), eq(heroProgress.heroKey, hero.key)))
-              .for("update")
-              .limit(1);
-            if (!progress) throw new AppError(500, "HERO_PROGRESS_MISSING", "英雄进度缺失");
-            await tx
-              .update(heroProgress)
-              .set({ shards: progress.shards + item.amount })
-              .where(and(eq(heroProgress.playerId, playerId), eq(heroProgress.heroKey, hero.key)));
+            await grantHeroShards(tx, playerId, hero.key, item.amount);
             granted.push({
               itemId: item.id,
               name: itemConfig.name,
