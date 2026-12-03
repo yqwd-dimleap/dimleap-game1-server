@@ -2,9 +2,9 @@ import { Type, type Static } from "@sinclair/typebox";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../db/client.js";
-import { heroProgress, players } from "../db/schema.js";
+import { authIdentities, heroProgress, players } from "../db/schema.js";
 import { gameConfig } from "../config/game.js";
-import { requirePlayerId } from "../lib/auth.js";
+import { requirePlayerAuth, requirePlayerId } from "../lib/auth.js";
 import { badRequest } from "../lib/errors.js";
 import { playerSnapshot, updatePlayerProfile } from "../services/player.js";
 
@@ -22,8 +22,18 @@ const LineupBody = Type.Object({
 
 export async function registerPlayerRoutes(app: FastifyInstance): Promise<void> {
   app.get("/player/bootstrap", { schema: { tags: ["player"], summary: "Load cloud player state" } }, async (request) => {
-    const playerId = await requirePlayerId(request);
-    return { data: await playerSnapshot(playerId) };
+    const auth = await requirePlayerAuth(request);
+    const [identity] = await db
+      .select({ platformUid: authIdentities.platformUid })
+      .from(authIdentities)
+      .where(and(eq(authIdentities.playerId, auth.playerId), eq(authIdentities.provider, auth.provider)))
+      .limit(1);
+    return {
+      data: {
+        ...(await playerSnapshot(auth.playerId)),
+        analyticsClientId: auth.provider === "tt" ? identity?.platformUid : undefined,
+      },
+    };
   });
 
   app.patch<{ Body: Static<typeof ProfileBody> }>(

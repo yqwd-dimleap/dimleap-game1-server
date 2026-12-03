@@ -44,6 +44,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         data: {
           token,
           playerId: account.publicId,
+          openid: provider === "tt" ? platformUid : undefined,
           created: account.created,
           expiresIn: 7 * 24 * 60 * 60,
         },

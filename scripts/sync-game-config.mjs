@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.resolve(
-  process.env.GAME_CONFIG_SOURCE ?? path.join(root, "../MyProject1/assets/resources/config/game"),
+  process.env.GAME_CONFIG_SOURCE ?? path.join(root, "../MyProject1/assets/bundles/remote/config_bundle"),
 );
 const target = path.join(root, "config/game");
 const files = [
