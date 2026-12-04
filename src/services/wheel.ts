@@ -68,6 +68,15 @@ export function pickDailyWheelGroupIds(ids: readonly number[], random: () => num
   return ids[Math.floor(value * ids.length)]!;
 }
 
+export function pickWheelGroupAfterFirstPrize(
+  ids: readonly number[],
+  currentGroupId: number,
+  random: () => number,
+): number {
+  const alternatives = ids.filter((id) => id !== currentGroupId);
+  return pickDailyWheelGroupIds(alternatives.length ? alternatives : ids, random);
+}
+
 function firstPrize(group: WheelRewardGroup): WheelRewardRow {
   const row = group.slots.find((entry) => entry.prizeTier === 1 && entry.pityGuarantee === 1);
   if (!row) throw new Error(`wheel group ${group.id}: missing pity prize`);
@@ -214,6 +223,11 @@ export async function drawWheel(
     if (!group) throw new AppError(500, "WHEEL_GROUP_MISSING", "今日转盘配置不存在");
     const reward = pickWheelReward(group, pityLeft, Math.random);
     const pityAfter = nextWheelPityLeft(pityLeft, reward, gameConfig.rules.wheel.pityLimit);
+    const nextGroupId = reward.prizeTier === 1
+      ? pickWheelGroupAfterFirstPrize(groupIds(), group.id, () => randomInt(0, 1_000_000) / 1_000_000)
+      : group.id;
+    const nextGroup = gameConfig.wheelGroup(nextGroupId);
+    if (!nextGroup) throw new AppError(500, "WHEEL_GROUP_MISSING", "抽奖后的转盘配置不存在");
 
     let coins = Number(player.coins) - cost;
     let heroResult: WheelDrawResult["hero"] = null;
@@ -230,7 +244,7 @@ export async function drawWheel(
     if (!Number.isSafeInteger(coins) || coins < 0) throw new AppError(500, "WHEEL_BALANCE_INVALID", "玩家金币余额异常");
 
     const result: WheelDrawResult = {
-      ...stateFrom(daily.date, group.id, pityAfter, now),
+      ...stateFrom(daily.date, nextGroup.id, pityAfter, now),
       requestId,
       duplicate: false,
       mode,
@@ -253,7 +267,12 @@ export async function drawWheel(
       .update(wheelPlayerStates)
       .set({ pityLeft: pityAfter })
       .where(eq(wheelPlayerStates.playerId, playerId));
-    if (mode === "free") {
+    if (reward.prizeTier === 1) {
+      await tx
+        .update(wheelDailyStates)
+        .set({ wheelGroupId: nextGroup.id, ...(mode === "free" ? { freeDrawAt: now } : {}) })
+        .where(and(eq(wheelDailyStates.playerId, playerId), eq(wheelDailyStates.drawDate, date)));
+    } else if (mode === "free") {
       await tx
         .update(wheelDailyStates)
         .set({ freeDrawAt: now })

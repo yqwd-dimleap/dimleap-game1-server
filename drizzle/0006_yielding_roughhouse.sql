@@ -1,0 +1,1 @@
+ALTER TABLE `wheel_player_states` MODIFY COLUMN `pity_left` int unsigned NOT NULL DEFAULT 5;

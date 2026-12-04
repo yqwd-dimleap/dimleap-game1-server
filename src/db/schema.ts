@@ -139,7 +139,7 @@ export const wheelPlayerStates = mysqlTable("wheel_player_states", {
   playerId: bigint("player_id", { mode: "bigint" })
     .primaryKey()
     .references(() => players.id, { onDelete: "cascade" }),
-  pityLeft: int("pity_left", { unsigned: true }).notNull().default(10),
+  pityLeft: int("pity_left", { unsigned: true }).notNull().default(5),
   updatedAt: timestamp("updated_at").notNull().defaultNow().onUpdateNow(),
 });
 

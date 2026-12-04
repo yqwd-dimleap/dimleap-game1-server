@@ -3,6 +3,7 @@ import { gameConfig } from "../src/config/game.js";
 import {
   nextWheelPityLeft,
   pickDailyWheelGroupIds,
+  pickWheelGroupAfterFirstPrize,
   pickWheelReward,
   wheelDateKey,
 } from "../src/services/wheel.js";
@@ -21,23 +22,29 @@ describe("daily wheel policy", () => {
     expect(pickDailyWheelGroupIds(ids, () => 0.999999)).toBe(10);
   });
 
-  it("uses table weights for regular draws", () => {
-    expect(pickWheelReward(group, 10, () => 0).wheelItemId).toBe(1);
-    expect(pickWheelReward(group, 10, () => 0.999999).wheelItemId).toBe(8);
+  it("refreshes to a different group after a first prize", () => {
+    const ids = Object.keys(gameConfig.wheelGroups).map(Number).sort((a, b) => a - b);
+    expect(pickWheelGroupAfterFirstPrize(ids, 1, () => 0)).toBe(2);
+    expect(pickWheelGroupAfterFirstPrize(ids, 5, () => 0.999999)).toBe(10);
   });
 
-  it("forces the configured first prize on the tenth draw and resets pity", () => {
+  it("uses table weights for regular draws", () => {
+    expect(pickWheelReward(group, 5, () => 0).wheelItemId).toBe(1);
+    expect(pickWheelReward(group, 5, () => 0.999999).wheelItemId).toBe(8);
+  });
+
+  it("forces the configured first prize on the fifth draw and resets pity", () => {
     const first = pickWheelReward(group, 1, () => 0);
     expect(first.prizeTier).toBe(1);
     expect(first.pityGuarantee).toBe(1);
-    expect(nextWheelPityLeft(1, first, 10)).toBe(10);
+    expect(nextWheelPityLeft(1, first, 5)).toBe(5);
   });
 
   it("decrements pity for regular prizes and resets on a natural first prize", () => {
     const regular = group.slots.find((row) => row.prizeTier !== 1)!;
     const first = group.slots.find((row) => row.prizeTier === 1)!;
-    expect(nextWheelPityLeft(7, regular, 10)).toBe(6);
-    expect(nextWheelPityLeft(4, first, 10)).toBe(10);
+    expect(nextWheelPityLeft(4, regular, 5)).toBe(3);
+    expect(nextWheelPityLeft(2, first, 5)).toBe(5);
   });
 
   it("publishes ten complete eight-slot groups", () => {
@@ -47,6 +54,6 @@ describe("daily wheel policy", () => {
       expect(wheelGroup.slots.map((row) => row.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
       expect(wheelGroup.slots.filter((row) => row.pityGuarantee === 1)).toHaveLength(1);
     }
-    expect(gameConfig.rules.wheel).toEqual({ paidCostCoins: 200, pityLimit: 10 });
+    expect(gameConfig.rules.wheel).toEqual({ paidCostCoins: 200, pityLimit: 5 });
   });
 });

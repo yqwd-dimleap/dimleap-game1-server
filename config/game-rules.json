@@ -22,7 +22,7 @@
   },
   "wheel": {
     "paidCostCoins": 200,
-    "pityLimit": 10
+    "pityLimit": 5
   },
   "leaderboard": {
     "limit": 100,
