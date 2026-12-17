@@ -21,7 +21,12 @@ export type HeroKey =
   | "lvbu"
   | "zhouyu"
   | "xiaoqiao"
-  | "dianwei";
+  | "dianwei"
+  | "jiantalou"
+  | "huotongbing"
+  | "dilei"
+  | "xiangbing"
+  | "cike";
 
 export const HERO_KEYS: Readonly<Record<number, HeroKey>> = Object.freeze({
   1: "swordsman",
@@ -43,6 +48,11 @@ export const HERO_KEYS: Readonly<Record<number, HeroKey>> = Object.freeze({
   17: "zhouyu",
   18: "xiaoqiao",
   19: "dianwei",
+  20: "jiantalou",
+  21: "huotongbing",
+  22: "dilei",
+  23: "xiangbing",
+  24: "cike",
 });
 
 export interface HeroConfigRow {
@@ -99,6 +109,7 @@ export interface RankConfigRow {
 export interface DifficultyConfigRow {
   id: number;
   name: string;
+  total_star_count: number;
   enemy_hero_level: number;
   hero_pool: readonly number[];
   aim_error_deg: number;
@@ -108,6 +119,7 @@ export interface DifficultyConfigRow {
   contest_zone_bonus: number;
   displace_enemy_weight: number;
   action_point: number;
+  ai_action_point: number;
 }
 
 export interface MeritRewardRow {
@@ -134,7 +146,6 @@ export interface WheelRewardRow {
   itemName: string;
   itemNum: number;
   weight: number;
-  prob: number;
   pityGuarantee: number;
   slot: number;
   isBuff: number;
@@ -196,6 +207,7 @@ export interface DifficultySnapshot {
   contestZoneBonus: number;
   displaceEnemyWeight: number;
   actionPoint: number;
+  aiActionPoint: number;
 }
 
 type NumericTable = Record<string, Record<string, unknown>>;
@@ -236,7 +248,7 @@ function heroPool(value: unknown, label: string): readonly number[] {
     throw new Error(`${label}: expected pipe-separated numeric hero IDs`);
   }
   const ids = raw.split("|").map(Number);
-  if (ids.length > 5) throw new Error(`${label}: supports at most 5 heroes`);
+  if (ids.length > 9) throw new Error(`${label}: supports at most 9 heroes`);
   if (new Set(ids).size !== ids.length) throw new Error(`${label}: duplicate hero IDs`);
   return Object.freeze(ids);
 }
@@ -339,7 +351,7 @@ export class GameConfig {
         name: text(rawRow.name, `hero_config/${rawId}/name`),
         hp: integer(rawRow.hp, `hero_config/${rawId}/hp`, 1),
         attack: integer(rawRow.attack, `hero_config/${rawId}/attack`, 1),
-        move_speed_px_s: number(rawRow.move_speed_px_s, `hero_config/${rawId}/move_speed_px_s`, 1),
+        move_speed_px_s: number(rawRow.move_speed_px_s, `hero_config/${rawId}/move_speed_px_s`, 0),
         attack_rate_s: number(rawRow.attack_rate_s, `hero_config/${rawId}/attack_rate_s`),
         attack_wait_s: number(rawRow.attack_wait_s, `hero_config/${rawId}/attack_wait_s`),
         attack_range_px: number(rawRow.attack_range_px, `hero_config/${rawId}/attack_range_px`, 1),
@@ -415,13 +427,20 @@ export class GameConfig {
           throw new Error(`ai_difficulty_config/${rawId}/hero_pool: unknown hero ${heroId}`);
         }
       }
-      const actionPoint = integer(rawRow.action_point, `ai_difficulty_config/${rawId}/action_point`, 6);
-      if (actionPoint > 12) {
-        throw new Error(`ai_difficulty_config/${rawId}/action_point: expected integer <= 12`);
-      }
+      const actionPoint = integer(rawRow.action_point, `ai_difficulty_config/${rawId}/action_point`);
+      const aiActionPoint = integer(
+        rawRow.ai_action_point ?? actionPoint,
+        `ai_difficulty_config/${rawId}/ai_action_point`,
+      );
+      const totalStarCount = integer(
+        rawRow.total_star_count,
+        `ai_difficulty_config/${rawId}/total_star_count`,
+        1,
+      );
       difficulties[id] = {
         id,
-        name: text(rawRow.name, `ai_difficulty_config/${rawId}/name`),
+        name: text(rawRow.name ?? `AI 难度 ${id}`, `ai_difficulty_config/${rawId}/name`),
+        total_star_count: totalStarCount,
         enemy_hero_level: enemyHeroLevel,
         hero_pool: parsedHeroPool,
         aim_error_deg: number(rawRow.aim_error_deg, `ai_difficulty_config/${rawId}/aim_error_deg`),
@@ -431,9 +450,20 @@ export class GameConfig {
         contest_zone_bonus: number(rawRow.contest_zone_bonus, `ai_difficulty_config/${rawId}/contest_zone_bonus`),
         displace_enemy_weight: number(rawRow.displace_enemy_weight, `ai_difficulty_config/${rawId}/displace_enemy_weight`),
         action_point: actionPoint,
+        ai_action_point: aiActionPoint,
       };
     }
     this.difficulties = Object.freeze(difficulties);
+    let previousTotalStars = -1;
+    const orderedDifficulties = Object.values(difficulties).sort(
+      (left, right) => left.total_star_count - right.total_star_count || left.id - right.id,
+    );
+    for (const difficulty of orderedDifficulties) {
+      if (difficulty.total_star_count <= previousTotalStars) {
+        throw new Error(`ai_difficulty_config/${difficulty.id}/total_star_count: thresholds must be strictly increasing`);
+      }
+      previousTotalStars = difficulty.total_star_count;
+    }
 
     this.ranks = Object.freeze(
       Object.entries(raw.ranks)
@@ -518,8 +548,6 @@ export class GameConfig {
       const weight = integer(rawRow.weight, `wheel_reward_config/${rawId}/weight`, 1);
       const slot = integer(rawRow.slot, `wheel_reward_config/${rawId}/slot`, 1);
       if (slot > 8) throw new Error(`wheel_reward_config/${rawId}/slot: expected 1..8`);
-      const prob = number(rawRow.prob, `wheel_reward_config/${rawId}/prob`);
-      if (prob > 1) throw new Error(`wheel_reward_config/${rawId}/prob: expected <= 1`);
       if (!this.items[itemId]) throw new Error(`wheel_reward_config/${rawId}: unknown item ${itemId}`);
       const groupName = text(rawRow.wheel_group_name, `wheel_reward_config/${rawId}/wheel_group_name`);
       const group = wheelGroups[wheelGroupId] ??= {
@@ -539,7 +567,6 @@ export class GameConfig {
         itemName: text(rawRow.item_name, `wheel_reward_config/${rawId}/item_name`),
         itemNum: integer(rawRow.item_num, `wheel_reward_config/${rawId}/item_num`, 1),
         weight,
-        prob,
         pityGuarantee: flag(rawRow.pity_guarantee, `wheel_reward_config/${rawId}/pity_guarantee`),
         slot,
         isBuff: flag(rawRow.is_buff, `wheel_reward_config/${rawId}/is_buff`),
@@ -582,9 +609,12 @@ export class GameConfig {
   }
 
   difficultyForStars(stars: number): DifficultySnapshot {
-    const rank = this.rankForStars(stars);
-    const difficulty = this.difficulties[rank.ai_difficulty_id];
-    if (!difficulty) throw new Error(`Missing difficulty ${rank.ai_difficulty_id}`);
+    const safe = Math.max(0, Math.floor(Number.isFinite(stars) ? stars : 0));
+    const ordered = Object.values(this.difficulties).sort(
+      (left, right) => left.total_star_count - right.total_star_count || left.id - right.id,
+    );
+    const difficulty = ordered.find((row) => safe <= row.total_star_count) ?? ordered[ordered.length - 1];
+    if (!difficulty) throw new Error(`No AI difficulty config for ${safe} stars`);
     return {
       difficultyId: difficulty.id,
       name: difficulty.name,
@@ -597,6 +627,7 @@ export class GameConfig {
       contestZoneBonus: difficulty.contest_zone_bonus,
       displaceEnemyWeight: difficulty.displace_enemy_weight,
       actionPoint: difficulty.action_point,
+      aiActionPoint: difficulty.ai_action_point,
     };
   }
 

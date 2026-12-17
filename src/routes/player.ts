@@ -16,7 +16,7 @@ const ProfileBody = Type.Object({
 const LineupBody = Type.Object({
   lineup: Type.Array(Type.Union([Type.String({ minLength: 1, maxLength: 32 }), Type.Null()]), {
     minItems: 5,
-    maxItems: 5,
+    maxItems: 8,
   }),
 });
 
@@ -58,7 +58,7 @@ export async function registerPlayerRoutes(app: FastifyInstance): Promise<void> 
 
   app.put<{ Body: Static<typeof LineupBody> }>(
     "/player/lineup",
-    { schema: { body: LineupBody, tags: ["player"], summary: "Replace the five-slot lineup" } },
+    { schema: { body: LineupBody, tags: ["player"], summary: "Replace the player lineup" } },
     async (request) => {
       const playerId = await requirePlayerId(request);
       const lineup = request.body.lineup;

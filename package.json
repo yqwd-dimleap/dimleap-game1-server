@@ -27,7 +27,10 @@
     "reset:dev": "./scripts/reset-dev-data.sh",
     "reset:dev:yes": "./scripts/reset-dev-data.sh --yes",
     "docker:prod:up": "./scripts/compose-prod.sh up -d --build",
-    "docker:prod:down": "./scripts/compose-prod.sh down"
+    "docker:prod:down": "./scripts/compose-prod.sh down",
+    "docker:test:up": "./scripts/compose-test.sh up -d --build",
+    "docker:test:down": "./scripts/compose-test.sh down",
+    "docker:test:logs": "./scripts/compose-test.sh logs -f api"
   },
   "dependencies": {
     "@fastify/cors": "^11.1.0",

@@ -108,7 +108,7 @@ export async function createOrGetPlayer(identity: LoginIdentity): Promise<Player
         const playerId = playerIdGenerator.next();
         const orderedHeroes = Object.values(gameConfig.heroes).sort((a, b) => a.tableId - b.tableId);
         const initiallyUnlocked = orderedHeroes.filter((hero) => hero.initially_unlocked === 1).map((hero) => hero.key);
-        const lineup: (string | null)[] = Array.from({ length: 5 }, (_, index) => initiallyUnlocked[index] ?? null);
+        const lineup: (string | null)[] = Array.from({ length: 8 }, (_, index) => initiallyUnlocked[index] ?? null);
         const baseNickname = `${gameConfig.rules.defaultNicknamePrefix}${String(publicNumber.publicId).slice(-4)}`;
 
         await tx.insert(players).values({
@@ -206,6 +206,7 @@ export async function updatePlayerProfile(
  * 默认解锁来自 hero_config，但 hero_progress 只在建号时写一次。
  * 每次下发玩家快照时补齐默认解锁，并补偿旧数据中已经攒够碎片但尚未解锁的英雄。
  * 只做 0 -> 1：玩家已解锁的英雄不会因为配置改动被锁回去。
+ * 配置表新增英雄后，存量玩家在这里自动补建缺失的数据行。
  */
 async function loadHeroesWithConfiguredUnlocks(playerId: bigint): Promise<HeroProgressRow[]> {
   return db.transaction(async (tx) => {
@@ -216,11 +217,30 @@ async function loadHeroesWithConfiguredUnlocks(playerId: bigint): Promise<HeroPr
       .for("update")
       .limit(1);
     if (!player) throw new AppError(401, "PLAYER_NOT_FOUND", "玩家数据已不存在，请重新登录");
-    const heroes = await tx
+    let heroes = await tx
       .select()
       .from(heroProgress)
       .where(eq(heroProgress.playerId, playerId))
       .for("update");
+    const known = new Set(heroes.map((hero) => hero.heroKey));
+    const missing = Object.values(gameConfig.heroes)
+      .filter((config) => !known.has(config.key))
+      .sort((a, b) => a.tableId - b.tableId);
+    if (missing.length) {
+      await tx
+        .insert(heroProgress)
+        .ignore()
+        .values(
+          missing.map((config) => ({
+            playerId,
+            heroKey: config.key,
+            level: 1,
+            shards: 0,
+            unlocked: config.initially_unlocked === 1,
+          })),
+        );
+      heroes = await tx.select().from(heroProgress).where(eq(heroProgress.playerId, playerId));
+    }
     for (const hero of heroes) {
       if (hero.unlocked) continue;
       const config = gameConfig.heroes[hero.heroKey as HeroKey];
